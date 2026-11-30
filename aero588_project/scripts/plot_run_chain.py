@@ -287,7 +287,7 @@ summary = dict(
                tolg=settings['optimizer_options'].get('TOLG'), tolc=settings['optimizer_options'].get('TOLC'))
           for r in runs],
     iterates=[dict(k=e['k'], run=e['run'], evaluation=e['evaluation'], t_min=e['t_min'], cl_c=c0*e['cl'], cd_c=c0*e['cd'],
-                   cpt_loss_outlet=e['cpt_loss_outlet'],
+                   cpt_loss_outlet=e.get('cpt_loss_outlet'),  # None before the loss was computed (runs 002-011)
                    gap_mm=e['minimum_surface_gap_m']*1e3, **{lab: float(margins[lab][e['k']]) for lab in margins},
                    incidence_deg=e['chord_incidence_deg'], recirculation_cm2=runs[e['run']]['area'].get(e['evaluation']),
                    psqp_G=runs[e['run']]['kkt'].get(e['evaluation'], {}).get('G'),

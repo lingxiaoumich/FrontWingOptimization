@@ -62,8 +62,11 @@ def psqp_exit(rdir):
     m = re.search(r'EXIT FROM PSQP.*?C=\s*(\S+)\s+G=\s*(\S+)\s+ITERM=\s*(-?\d+)', t, re.S)
     return (int(m[3]), float(m[2]), float(m[1])) if m else None
 
-def running(run, rdir):
-    return subprocess.run(['pgrep', '-f', f'{run.name}/{rdir.name}/source/run_slip_optimization.py'], capture_output=True).returncode == 0
+def running(run):
+    """The round of the run whose solver is running (it may have no iterate yet), or None."""
+    out = subprocess.run(['pgrep', '-af', f'{run.name}/r[0-9][^/ ]*/source/run_slip_optimization.py'], capture_output=True, text=True).stdout
+    m = re.findall(rf'{run.name}/(r[0-9][^/ ]*)/source/run_slip_optimization.py', out)
+    return sorted(set(m))[-1] if m else None
 
 def describe(s):
     """The run's problem in a few words, from its settings."""
@@ -96,8 +99,9 @@ def record(run):
     loss_def = s.get('outlet_loss', {})
     corrected = loss_def.get('reference') == 'inlet' and loss_def.get('plane_points') == 'offset'
     ours = [r for r in run.glob('r[0-9]*') if present(r/'command.txt') and TAG in (r/'command.txt').read_text()]
+    live = running(run)
     if end == 4: status = 'kkt'
-    elif running(run, rdir): status = 'running'
+    elif live: status = 'running'
     elif run.name in QUEUE and not ours: status = 'waiting'
     elif run.name in QUEUE: status = 'queued'   # between rounds, or stopped by hand
     else: status = 'stopped'
@@ -111,7 +115,7 @@ def record(run):
     rel = lambda f: '../'+str(f.relative_to(P)) if present(f) else None
     return dict(
         id=run.name, num=run.name[4:7], tail=run.name[8:], label=label, note=note, status=status, round=rdir.name,
-        in_queue=run.name in QUEUE,
+        in_queue=run.name in QUEUE, live=live,
         exit=end, G=q.get('psqp_G'), C=q.get('psqp_C'), tolg=last.get('tolg') or 1e-4, tolc=last.get('tolc') or 1e-6,
         down=-q['cl_c'], cd=q['cd_c'], loss=q.get('cpt_loss_outlet'), loss_def='corrected' if corrected else 'legacy',
         cp=cp, cp_kind=cp_kind, clearance_mm=res.get('minimum_clearance_m', np.nan)*1e3, floor_mm=s['box_m']['ymin']*1e3,
@@ -148,6 +152,7 @@ CHARTS = [
          lede='Maximum downforce with a floor on the surface pressure coefficient (the suction peak). C_p,min is ADflow\'s KS '
               'aggregate for the runs that constrain it, and the lowest wall-cell C_p for run_016 (within about 0.02 of the KS value).'),
     dict(id='minloss', n=6, title='Minimum loss at a downforce floor, C_p,min ≥ −4', runs=['036', '037', '038', '039'], x='down', y='loss',
+         trim=['min loss at ', ', C_p,min ≥ −4'],
          xlabel='Downforce −C_Lc', ylabel='Outlet C_pt loss (minimized)',
          lede='Minimum outlet loss for a required downforce, all with C_p,min ≥ −4. Each run\'s downforce sits on its floor at KKT.'),
 ]
