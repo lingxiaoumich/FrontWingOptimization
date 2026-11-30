@@ -19,6 +19,11 @@ import sys
 import time
 from pathlib import Path
 
+def present(p):
+    """p.exists(), but False for an entry the file system cannot read (e.g. torn by the crash of 11-29 12:25)."""
+    try: return p.exists()
+    except OSError: return False
+
 S = Path(__file__).resolve().parent
 def unresolved(p):
     """Absolute path of p with links kept: a run folder may link to a disk whose path has a space,
@@ -43,13 +48,14 @@ runs = [unresolved(r) for r in a.runs]; run = runs[-1]  # running() matches the 
 ONE_THREAD = dict(os.environ, OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1', MKL_NUM_THREADS='1')
 def saved():
     """Iterates written so far (the optimizer writes design.json last)."""
-    return sum((d/'design.json').exists() for d in (run/'iterates').glob('eval_*'))
+    return sum(present(d/'design.json') for d in (run/'iterates').glob('eval_*'))
 def running():
     return subprocess.run(['pgrep', '-f', f'[p]ython -u {run}/source'], capture_output=True).returncode == 0
 def refresh(script, *args):
     done = subprocess.run([sys.executable, str(S/script), *map(str, args)], capture_output=True, text=True, env=ONE_THREAD)
     why = '' if done.returncode == 0 else ': FAILED, ' + (done.stderr.strip().splitlines() or ['no message'])[-1]
     print(f"{time.strftime('%H:%M:%S')} {script} at {saved()} iterates{why}", flush=True)
+    return done.returncode == 0
 
 flows = chain = gif = 0  # iterates at the last refresh
 start = time.time()
@@ -58,8 +64,8 @@ while True:
     if n and (n-flows >= a.flows_every or not alive):
         refresh('plot_iterate_flows.py', '--cache', '--out', run, '--name', run.name, run); flows = n
     if n and (n-chain >= a.chain_every or not alive):  # after the flows: it reads their recirculation areas
-        refresh('plot_run_chain.py', '--out', a.out, *runs); chain = n
-        if n-gif >= a.gif_every or not alive:  # reads the chain summary just written
+        ok = refresh('plot_run_chain.py', '--out', a.out, *runs); chain = n
+        if ok and (n-gif >= a.gif_every or not alive):  # reads the chain summary just written (not a stale one)
             refresh('plot_chain_gif.py', '--out', a.out, '--jobs', a.gif_jobs, *runs); gif = n
     if not alive: break
     time.sleep(a.poll)

@@ -70,6 +70,11 @@ from pathlib import Path
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent/'floor_20261121'))
 import floor_queue as FQ   # FQ.L lanes.py, FQ.RC run_chain, FQ.PY, FQ.S, FQ.subprocess
+
+def present(p):
+    """p.exists(), but False for an entry the file system cannot read (e.g. torn by the crash of 11-29 12:25)."""
+    try: return p.exists()
+    except OSError: return False
 L, RC = FQ.L, FQ.RC
 O = L.O
 # run: (round whose command is the template, cores, start (round folder, evaluation or None for its newest iterate), first new round)
@@ -141,7 +146,7 @@ def command(template, root, mesh, np=NP):
                            '--restart-design', str(start), '--restart-flow', str(root/'source/restart_vol.cgns')])
 
 def back_of(rnd, evaluation):
-    saved = sorted(d for d in (rnd/'iterates').glob('eval_*') if (d/'design.json').exists())
+    saved = sorted(d for d in (rnd/'iterates').glob('eval_*') if present(d/'design.json'))
     return len(saved)-1-saved.index(rnd/'iterates'/f'eval_{evaluation:03d}')
 
 def new_round(link, source, back, name, template, cores):
@@ -154,7 +159,7 @@ def new_round(link, source, back, name, template, cores):
         mesh = next(p for p in (link/'grids').iterdir() if p.name.startswith(f'{name}_from_'))
         for f in (root/'source').glob('*.py'):
             if (L.S/f.name).exists(): shutil.copy(L.S/f.name, f)  # the current scripts
-        design = json.loads((source/'iterates'/sorted(d.name for d in (source/'iterates').glob('eval_*') if (d/'design.json').exists())[0]/'design.json').read_text())
+        design = json.loads((source/'iterates'/sorted(d.name for d in (source/'iterates').glob('eval_*') if present(d/'design.json'))[0]/'design.json').read_text())
         (root/'source/start_design.json').write_text(json.dumps({k: ([START*(-1)**i for i in range(len(v))] if k != 'incidence' else [-3.]*len(v)) for k, v in design.items()}) + '\n')
         (root/'rankfile').write_text(''.join(f'rank {i}=localhost slot={c}\n' for i, c in enumerate(cores)))
         note = (root/'command.txt').read_text().split('\n', 1)[1]
@@ -178,11 +183,13 @@ def chain_rounds(link):
     return sorted(rs, key=lambda r: (int(r.name[1:3]), r.name))
 
 def kkt_state(root):
-    """PSQP's exit of a finished round: (value, message) or None."""
-    f = root/'run_complete.json'
-    if not f.exists(): return None
-    inf = json.loads(f.read_text()).get('inform')
-    return (inf.get('value'), inf.get('message')) if isinstance(inf, dict) else (inf, '')
+    """PSQP's exit of a finished round: (value, message) or None. optimizer_exit.json (written when PSQP exits)
+    stands in for run_complete.json when that is missing or unreadable (018 r03's was torn by the crash of 11-29)."""
+    for f in (root/'run_complete.json', root/'optimizer_exit.json'):
+        try: inf = json.loads(f.read_text()).get('inform')
+        except (OSError, ValueError): continue
+        return (inf.get('value'), inf.get('message')) if isinstance(inf, dict) else (inf, '')
+    return None
 
 def last_record(root):
     rows = [json.loads(l) for l in (root/'history.jsonl').read_text().splitlines() if l.strip()]
@@ -220,7 +227,7 @@ def drive(name):
                                 stdout=(link/'summary/live_plots.log').open('a'), stderr=FQ.subprocess.STDOUT, start_new_session=True)
         why, go_on = RC.watch(root, WATCH)
         st, r = kkt_state(root), last_record(root)
-        its = sorted(d for d in (root/'iterates').glob('eval_*') if (d/'design.json').exists())
+        its = sorted(d for d in (root/'iterates').glob('eval_*') if present(d/'design.json'))
         summary = (f"{len(its)} iterates; last: loss {r['cpt_loss_outlet']:.6f}, C_L c {.5*r['cl']:.4f}, Cp_min {r.get('cp_min_ks', float('nan')):.3f}, "
                    f"feasible {r['feasible']}") if r else 'no converged evaluation'
         if st and st[0] == 4:
@@ -235,6 +242,8 @@ def drive(name):
     with (link/'summary/final_plots.log').open('w') as f:
         FQ.subprocess.run([FQ.PY, str(FQ.S/'plot_run_chain.py'), '--out', str(link/'summary'), *map(str, chain_rounds(link))],
                           stdout=f, stderr=FQ.subprocess.STDOUT)
+        FQ.subprocess.run([FQ.PY, str(FQ.S/'plot_chain_gif.py'), '--out', str(link/'summary'), '--jobs', '8', '--max-frames', '300',
+                           *map(str, chain_rounds(link))], stdout=f, stderr=FQ.subprocess.STDOUT)  # added 11-27: the GIF was left stale
     log(f'{name}: done')
 
 def worker(name):

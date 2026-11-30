@@ -12,7 +12,9 @@ iterate_flows_*.json (plot_iterate_flows.py) where present.
 """
 import argparse
 import json
+import os
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -52,9 +54,35 @@ def iterates(run, H):
         if k0+L[-1][1]-L[0][1] < len(grads): return [grads[k0+g-L[0][1]] for v, g in L]
     raise ValueError(f'{run}: PSQP.out iterations do not match gradients.jsonl')
 
+def present(p):
+    """p.exists(), but False for an entry the file system cannot read (e.g. torn by the crash of 11-29 12:25)."""
+    try: return p.exists()
+    except OSError: return False
+
+NIT_LINE = r'NIT=\s*\d+\s+NFV=\s*(\d+)\s+NFG=\s*(\d+)\s+F=\s*\S+\s+C=\s*(\S+)\s+G=\s*(\S+)'
+def fortran_float(v):
+    """PSQP's E10.1 numbers; a 3-digit exponent drops the E (0.1-100)."""
+    try: return float(v)
+    except ValueError: return float(re.sub(r'(\d)([+-]\d+)$', r'\1E\2', v))
+def kkt_test(run):
+    """PSQP's KKT measures at each NIT line (the iterates of iterates()): C, its largest constraint violation, and G,
+    its largest Lagrangian gradient component (None at NIT 0, before the first QP); with the exit line (ITERM) when
+    PSQP has exited. PSQP's exit 4 is the KKT test passed: G <= TOLG and C <= TOLC. The exit line recomputes G at
+    the last iterate (the same NFV and NFG) with the final multipliers, so that iterate takes the exit line's C, G."""
+    text, _, tail = (run/'PSQP.out').read_text().partition('EXIT FROM PSQP')
+    L = [dict(nfv=int(v), nfg=int(g), C=fortran_float(c), G=fortran_float(gg)) for v, g, c, gg in re.findall(NIT_LINE, text)]
+    for q in L:
+        if q['G'] > 1e59: q['G'] = None
+    m = re.search(NIT_LINE+r'\s+ITERM=\s*(-?\d+)', tail)
+    end = dict(nfv=int(m[1]), nfg=int(m[2]), C=fortran_float(m[3]), G=fortran_float(m[4]), iterm=int(m[5])) if m else None
+    if end and L and (L[-1]['nfv'], L[-1]['nfg']) == (end['nfv'], end['nfg']): L[-1] = dict(L[-1], C=end['C'], G=end['G'])
+    return L, end
+
 runs, t0, grids = [], 0., []
 for r in a.runs:
     r = r.resolve()
+    if not ((r/'PSQP.out').exists() and (r/'gradients.jsonl').exists()):  # stopped before PSQP's first iterate
+        print(f'{r.name}: no PSQP.out or gradients.jsonl, left out of the chain', file=sys.stderr); continue
     H = [json.loads(l) for l in (r/'history.jsonl').read_text().splitlines()]
     cmd = (r/'command.txt').read_text().split('\n')[0].split()
     grid = cmd[cmd.index('--baseline')+1] if '--baseline' in cmd else 'original'
@@ -66,9 +94,16 @@ for r in a.runs:
         h.setdefault('solves', 1); h.setdefault('stalled_solves', int(h['cfd_failed']))  # a direct solve, no walk
         h['t_min'] = (t0+h['elapsed_wall_time_s'])/60
     its = iterates(r, H)
-    runs.append(dict(dir=r, H=H, its=its if not runs else its[1:], grid=grids.index(grid), area=area))
+    kkt, end = kkt_test(r)
+    kept = slice(None) if not runs else slice(1, None)  # a later round's NIT 0 repeats its start
+    kkt = dict(zip(its[kept], kkt[kept])) if len(kkt) == len(its) else {}
+    readable = [e for e in its[kept] if present(r/'iterates'/f'eval_{e:03d}'/'design.json')]
+    if len(readable) < len(its[kept]):
+        print(f'{r.name}: iterates {sorted(set(its[kept])-set(readable))} unreadable, left out', file=sys.stderr)
+    runs.append(dict(dir=r, H=H, its=readable, grid=grids.index(grid), area=area, end=end, kkt=kkt))
     t0 += H[-1]['elapsed_wall_time_s']
 settings = json.loads((a.runs[0]/'settings.json').read_text())
+settings.setdefault('optimizer_options', {})
 c0, box = settings['reference_chord_m'], settings['box_m']
 tmin, te_base, te_angle = settings['min_local_thickness_m'], settings['te_min_thickness_m'], settings['te_min_angle_deg']
 amin = settings.get('min_section_area_m2') or 0.  # m^2; 0 without --min-area
@@ -243,15 +278,23 @@ cb = fig.colorbar(ScalarMappable(norm, cmap), ax=ax, shrink=.75, pad=.01, aspect
 save(fig, 'chain_sections')
 
 summary = dict(
-    runs=[dict(run=r['dir'].name, grid=grids[r['grid']], evaluations=len(r['H']), iterations=len(r['its']),
+    runs=[dict(run=r['dir'].name, dir=str(r['dir']), grid=grids[r['grid']], evaluations=len(r['H']), iterations=len(r['its']),
                failed=sum(h['cfd_failed'] for h in r['H']), stalled_solves=sum(h['stalled_solves'] for h in r['H']),
                solves=sum(h['solves'] for h in r['H']), wall_min=r['H'][-1]['elapsed_wall_time_s']/60,
-               start_cl_c=c0*r['H'][0]['cl'], end_cl_c=c0*min(h['cl'] for h in r['H'] if not h['cfd_failed']))
+               start_cl_c=c0*r['H'][0]['cl'], end_cl_c=c0*min(h['cl'] for h in r['H'] if not h['cfd_failed']),
+               psqp_exit=r['end']['iterm'] if r['end'] else None, psqp_exit_G=r['end']['G'] if r['end'] else None,
+               psqp_exit_C=r['end']['C'] if r['end'] else None,
+               tolg=settings['optimizer_options'].get('TOLG'), tolc=settings['optimizer_options'].get('TOLC'))
           for r in runs],
     iterates=[dict(k=e['k'], run=e['run'], evaluation=e['evaluation'], t_min=e['t_min'], cl_c=c0*e['cl'], cd_c=c0*e['cd'],
                    cpt_loss_outlet=e['cpt_loss_outlet'],
                    gap_mm=e['minimum_surface_gap_m']*1e3, **{lab: float(margins[lab][e['k']]) for lab in margins},
-                   incidence_deg=e['chord_incidence_deg'], recirculation_cm2=runs[e['run']]['area'].get(e['evaluation']))
+                   incidence_deg=e['chord_incidence_deg'], recirculation_cm2=runs[e['run']]['area'].get(e['evaluation']),
+                   psqp_G=runs[e['run']]['kkt'].get(e['evaluation'], {}).get('G'),
+                   psqp_C=runs[e['run']]['kkt'].get(e['evaluation'], {}).get('C'))
               for e in I])
-(out/'chain_summary.json').write_text(json.dumps(summary, indent=1)+'\n')
+part = out/f'.chain_summary.{os.getpid()}.json'  # renamed into place: plot_chain_gif may be reading the old one
+part.write_text(json.dumps(summary, indent=1)+'\n')
+try: os.replace(part, out/'chain_summary.json')
+except OSError: part.unlink(); raise  # e.g. run_024's summary, torn by the crash of 11-29: leave no temp file behind
 print(json.dumps(summary['runs'], indent=1))

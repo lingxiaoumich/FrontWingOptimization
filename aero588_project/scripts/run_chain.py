@@ -44,6 +44,11 @@ import sys
 import time
 from pathlib import Path
 
+def present(p):
+    """p.exists(), but False for an entry the file system cannot read (e.g. torn by the crash of 11-29 12:25)."""
+    try: return p.exists()
+    except OSError: return False
+
 S = Path(__file__).resolve().parent
 # pyHyp settings, tried in this order. Volume smoothing can leave cells with a negative
 # corner at a leaning trailing-edge base; the solver accepts them, but a clean grid is preferred.
@@ -111,7 +116,7 @@ def iterates(run, near=True):
     score, _, least = objective(run); out = []
     within = caps(run) if near else []
     for d in (run/'iterates').glob('eval_*'):
-        if (d/'design.json').exists():
+        if present(d/'design.json'):
             r = json.loads((d/'result.json').read_text())
             # a loss run skips the round's start on its unwarped grid: any warp adds 1-4 % to the loss
             if least == 'min_loss_gain' and r.get('zero_deformation', unwarped(r['design'])): continue
@@ -149,7 +154,7 @@ def gain(run):
 
 def last_iterate(run, back=0):
     """The newest saved PSQP iterate, or the one `back` before it (the optimizer writes design.json last)."""
-    saved = sorted(d for d in (run/'iterates').glob('eval_*') if (d/'design.json').exists())
+    saved = sorted(d for d in (run/'iterates').glob('eval_*') if present(d/'design.json'))
     d = saved[max(0, len(saved)-1-back)]
     return d, json.loads((d/'result.json').read_text())
 

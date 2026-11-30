@@ -60,7 +60,9 @@ s16 = R[R16]['start']
 gifs = {k: CMP2/'gifs'/f'{k}.gif' for k in
         ['run_016_area050', 'run_029_area050DragCap002', 'run_021_area050CptLoss025', 'run_024_area050Floor12p5mm',
          'run_035_area050FreeAir', 'run_027_area050CpMin4']}
-gifs['run_038_area050MinLossClc14CpMin4CapStart'] = O/'run_038_area050MinLossClc14CpMin4CapStart/summary/plots/chain_iterates.gif'
+# 038: plot_chain_gif.py --max-frames 80 on its chain to the KKT round (r00 ... r09, branch_xmax020/r10, r10t), 11-27 20:47;
+# its summary GIF had been left at 11-26 (r08) while plot_run_chain.py failed on 039's r04
+gifs['run_038_area050MinLossClc14CpMin4CapStart'] = CMP2/'gifs'/'run_038_area050MinLossClc14CpMin4CapStart.gif'
 
 KKTR = [('run_037_area050MinLossClc08CpMin4CapStart', '0.8'), ('run_036_area050MinLossClc10CpMin4CapStart', '1.0'),
         ('run_039_area050MinLossClc12CpMin4', '1.2'), ('run_038_area050MinLossClc14CpMin4CapStart', '1.4')]
@@ -412,7 +414,7 @@ little: it grows within a mesh and resets at each new one, which probably explai
 C<sub>L</sub>c at a new mesh (section 2). With the far field held, three remeshes of run_038 at fixed designs moved
 C<sub>L</sub>c by 0.04&ndash;0.6 % and the loss by 0.1&ndash;0.6 %.</li>
 </ul>
-{fig(gifs[R38], 'run_038, every optimizer iteration from its first mesh to the KKT point (its main chain, then the 2 mm branch), in the newer layout: (a) C<sub>pt</sub>, (b) C<sub>p</sub> with the surface C<sub>p</sub> inset, (c) section with its FFD control points and the surface sensitivity of the loss (maize teeth: the way a surface move lowers it), (d) downforce against drag, (e) every constraint as the share of its limit used (blue: on the limit, maize: past it).')}
+{fig(gifs[R38], 'run_038 from its first mesh to the KKT point (its main chain, then the 2 mm branch and the same-grid round r10t): 76 of its 803 optimizer iterations, each round&rsquo;s first and last kept and the rest evenly spaced, in the newer layout: (a) C<sub>pt</sub>, (b) C<sub>p</sub> with the surface C<sub>p</sub> inset, (c) section with its FFD control points and the surface sensitivity of the loss (maize teeth: the way a surface move lowers it), (d) downforce against drag, by round, (e) every constraint as the share of its limit used (blue: on the limit, maize: past it).')}
 ''')
 
 # ------------------------------------------------------------------ 9 rotated start, least suction

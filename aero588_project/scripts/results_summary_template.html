@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Results Summary</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f5f6f8; --surface-1: #ffffff; --surface-2: #f0f2f5;
+  --border: #dcdfe4; --grid: #ebedf0;
+  --text-primary: #191919; --text-secondary: #5f6368; --text-muted: #80868b;
+  --series-1: #257de0; --series-1-fill: rgba(37, 125, 224, .20);
+  --base: #7d7d7d; --base-fill: rgba(125, 125, 125, .22);
+  --ok-bg: #eaf2fc; --ok-border: #257de0; --ok-ink: #0d3a70;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --surface-0: #111214; --surface-1: #191919; --surface-2: #222326;
+    --border: #34373c; --grid: #2a2c30;
+    --text-primary: #efefef; --text-secondary: #a6a6a6; --text-muted: #85898e;
+    --series-1: #338ced; --series-1-fill: rgba(51, 140, 237, .26);
+    --base: #9c9c9c; --base-fill: rgba(156, 156, 156, .22);
+    --ok-bg: #14253a; --ok-border: #338ced; --ok-ink: #b9d6f8;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #111214; --surface-1: #191919; --surface-2: #222326;
+  --border: #34373c; --grid: #2a2c30;
+  --text-primary: #efefef; --text-secondary: #a6a6a6; --text-muted: #85898e;
+  --series-1: #338ced; --series-1-fill: rgba(51, 140, 237, .26);
+  --base: #9c9c9c; --base-fill: rgba(156, 156, 156, .22);
+  --ok-bg: #14253a; --ok-border: #338ced; --ok-ink: #b9d6f8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 28px 16px 72px; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.01em; }
+h2 { font-size: 20px; margin: 0 0 6px; }
+.meta, .lede { color: var(--text-secondary); margin: 0 0 14px; max-width: 900px; }
+section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 20px 20px 18px; margin: 18px 0; }
+.callout { border-left: 3px solid var(--ok-border); background: var(--ok-bg); color: var(--ok-ink); padding: 10px 14px;
+           border-radius: 6px; margin: 12px 0 0; max-width: 980px; }
+.callout b { color: inherit; }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 14px; }
+.chip { border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; background: var(--surface-1); font-size: 13px; line-height: 1.35; }
+.chip.kkt { border-color: var(--ok-border); background: var(--ok-bg); }
+.chip .n { font-weight: 650; font-variant-numeric: tabular-nums; }
+.chip .s { color: var(--text-secondary); font-size: 12px; }
+.chip.kkt .s { color: var(--ok-ink); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 8px 0 14px; }
+.controls label { display: flex; gap: 8px; align-items: center; color: var(--text-secondary); font-size: 14px; }
+select { font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border);
+         background: var(--surface-1); color: var(--text-primary); max-width: 100%; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13.5px; padding: 5px 12px; border: 0; background: var(--surface-1); color: var(--text-secondary); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--series-1); color: #fff; }
+.check input { accent-color: var(--series-1); }
+.compare { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 900px) { .compare { grid-template-columns: 1fr; } }
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.ok { color: var(--ok-ink); font-weight: 600; }
+.muted { color: var(--text-muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--text-secondary); margin: 2px 0 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.imgs { display: grid; gap: 14px; margin-top: 16px; }
+.imgs.side { grid-template-columns: 1fr 1fr; }
+@media (max-width: 900px) { .imgs.side { grid-template-columns: 1fr; } }
+figure { margin: 0; }
+figure img { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
+figcaption { font-size: 13px; color: var(--text-secondary); margin: 0 0 5px; }
+figcaption b { color: var(--text-primary); }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { font-family: inherit; }
+.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
+       border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; line-height: 1.45;
+       box-shadow: 0 4px 16px rgba(0,0,0,.14); max-width: 320px; display: none; font-variant-numeric: tabular-nums; }
+.tip b { font-weight: 650; }
+.foot { font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
+.sub { margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Results summary</h1>
+    <p class="meta" id="meta"></p>
+    <div class="callout"><b>KKT met</b> means PSQP stopped with exit 4, its own optimality test: stationarity <b>G ≤ 1e-4</b> (the largest
+      component of the Lagrangian gradient, in the optimizer's scaled variables) and feasibility <b>C ≤ 1e-6</b> (the largest constraint
+      violation), on the run's final grid with flow solves converged to 1e-12 or tighter. It is a local optimum on that grid.
+      Filled markers are at KKT; hollow ones are not yet.</div>
+    <div class="chips" id="chips"></div>
+  </header>
+
+  <section id="viewer">
+    <h2>1. Results viewer</h2>
+    <p class="lede">Pick any two runs and compare their final state (the last frame of the chain animation) or the whole animation.
+      Each frame carries PSQP's KKT test at that iterate in its top-right box.</p>
+    <div class="controls">
+      <label>Baseline <select id="selBase"></select></label>
+      <label>Option <select id="selOpt"></select></label>
+      <div class="seg" id="segMode"><button data-v="last" aria-pressed="true">Final state</button><button data-v="gif" aria-pressed="false">Animation</button></div>
+      <div class="seg" id="segLayout"><button data-v="stack" aria-pressed="true">Stacked</button><button data-v="side" aria-pressed="false">Side by side</button></div>
+      <label class="check"><input type="checkbox" id="chkHist"> Show chain history</label>
+    </div>
+    <div class="compare">
+      <div class="tablewrap"><table id="cmpTable"></table></div>
+      <div>
+        <div class="legend" id="ovLegend"></div>
+        <div class="chart" id="overlay"></div>
+      </div>
+    </div>
+    <div class="imgs" id="imgs"></div>
+    <div class="imgs" id="hist" hidden></div>
+  </section>
+
+  <div id="charts"></div>
+  <p class="foot" id="foot"></p>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const DATA = /*DATA*/null;
+const SVGNS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, parent) => {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const h = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); }
+  for (const k of kids) e.append(k);
+  return e;
+};
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const SUB = /C_(p,min|pt|D|L|p)/g;
+const rich = s => esc(s).replace(SUB, 'C<sub>$1</sub>');               // HTML: C<sub>D</sub>c
+const plain = s => String(s).replace(SUB, (m, x) => 'C' + x + (x === 'D' || x === 'L' ? '·' : ''));  // <option>: CD·c
+const R = (tag, props, s) => { const e = h(tag, props); e.innerHTML = rich(s); return e; };
+function svgText(t, s) {                                                // SVG: tspans; the subscript moved down by dy, then back
+  const str = String(s); let last = 0, down = false;
+  const part = (text, attrs = {}) => { const ts = el('tspan', attrs, t); ts.textContent = text; };
+  for (const m of str.matchAll(SUB)) {
+    part(str.slice(last, m.index) + 'C', down ? { dy: '-.32em' } : {});
+    part(m[1], { dy: '.32em', 'font-size': '72%' }); down = true;
+    last = m.index + m[0].length;
+  }
+  if (last < str.length) part(str.slice(last), down ? { dy: '-.32em' } : {});
+  return t;
+}
+const f = (v, d) => v == null || !isFinite(v) ? '–' : v.toFixed(d);
+const fe = v => v == null ? '–' : v.toExponential(0).replace('e-', 'e−');
+const byId = Object.fromEntries(DATA.runs.map(r => [r.id, r]));
+const campaign = r => r.in_queue || (r.num >= '036' && r.num <= '039');
+const pick = n => DATA.runs.filter(r => r.num === n).sort((a, b) => campaign(b) - campaign(a))[0];
+
+function statusText(r) {
+  if (r.status === 'kkt') return `KKT met · PSQP exit 4 in ${r.round}`;
+  if (r.status === 'running') return `running ${r.round} · G ${fe(r.G)}, C ${fe(r.C)}`;
+  if (r.status === 'queued') return `in the KKT queue · last ${r.round}, G ${fe(r.G)}`;
+  if (r.status === 'waiting') return `waiting in the KKT queue · state from the 11-22 chain`;
+  return r.exit != null ? `stopped · PSQP exit ${r.exit}` : 'stopped before a PSQP exit';
+}
+const mark = r => r.status === 'kkt' ? '✓' : '○';
+const lossText = r => r.loss == null ? '–' : f(r.loss, 4) + (r.loss_def === 'legacy' ? ' †' : '');
+
+/* ---------- header ---------- */
+const nk = DATA.runs.filter(r => campaign(r) && r.status === 'kkt').length, nc = DATA.runs.filter(campaign).length;
+$('meta').textContent = `Runs 016–039: ${nk} of ${nc} at KKT. States as of ${DATA.generated}; running runs show their newest iterate in the chain summary.`;
+for (const r of DATA.runs.filter(campaign).sort((a, b) => a.num.localeCompare(b.num))) {
+  $('chips').append(h('div', { class: 'chip' + (r.status === 'kkt' ? ' kkt' : '') },
+    h('div', { class: 'n', text: `${mark(r)} ${r.num}` }), R('div', {}, r.label), h('div', { class: 's', text: statusText(r) })));
+}
+$('foot').textContent = '† Outlet loss on the legacy definition (p0 reference at infinity, loss planes on cell-centre rows), from a round '
+  + 'run before 11-26; it reads about 10 % low and is not comparable with the corrected values. Images are linked from '
+  + '../optimizations/<run>/summary/plots/. Generated by scripts/make_results_summary.py.';
+
+/* ---------- tooltip ---------- */
+const tip = $('tip');
+function showTip(ev, r) {
+  tip.innerHTML = '';
+  tip.append(h('div', {}, h('b', { text: r.id })), R('div', { class: 'muted' }, r.label),
+    h('div', { class: r.status === 'kkt' ? 'ok' : '', text: statusText(r) }),
+    R('div', {}, `−C_Lc ${f(r.down, 4)} · C_Dc ${f(r.cd, 4)}`),
+    R('div', {}, `C_pt loss ${lossText(r)} · C_p,min ${f(r.cp, 2)}`),
+    h('div', { text: `G ${fe(r.G)} (≤ 1e−4) · C ${fe(r.C)} (≤ 1e−6)` }),
+    h('div', { class: 'muted', text: `${r.round}, ${r.iterates} iterates, as of ${r.as_of}` + (r.feasible ? '' : ' · infeasible') }));
+  if (r.note) tip.append(h('div', { class: 'muted', text: r.note }));
+  tip.style.display = 'block'; moveTip(ev);
+}
+function moveTip(ev) {
+  const pad = 14, w = tip.offsetWidth, hh = tip.offsetHeight;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + w > innerWidth - 8) x = ev.clientX - w - pad;
+  if (y + hh > innerHeight - 8) y = ev.clientY - hh - pad;
+  tip.style.left = Math.max(8, x) + 'px'; tip.style.top = Math.max(8, y) + 'px';
+}
+const hideTip = () => { tip.style.display = 'none'; };
+function hover(node, r) {
+  node.addEventListener('mouseenter', ev => showTip(ev, r));
+  node.addEventListener('mousemove', moveTip);
+  node.addEventListener('mouseleave', hideTip);
+}
+
+/* ---------- section drawing (true scale) ---------- */
+function sectionPath(r, X, Y) {
+  return r.section.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('') + 'Z';
+}
+function boxRect(b, X, Y, g, stroke) {
+  el('rect', { x: X(b.xmin), y: Y(b.ymax), width: X(b.xmax) - X(b.xmin), height: Y(b.ymin) - Y(b.ymax),
+               fill: 'none', stroke, 'stroke-width': 1, 'stroke-dasharray': '4 3' }, g);
+}
+
+/* ---------- viewer ---------- */
+const state = { base: null, opt: null, mode: 'last', layout: 'stack', hist: false };
+function fillSelect(sel, value) {
+  const groups = [['Runs 016–039', DATA.runs.filter(campaign)], ['Other runs', DATA.runs.filter(r => !campaign(r))]];
+  for (const [label, rs] of groups) {
+    const og = h('optgroup', { label });
+    for (const r of rs) og.append(h('option', { value: r.id, text: `${mark(r)} ${r.num} · ${plain(r.label)}` + (r.tail.endsWith('CapStart') || !campaign(r) ? `  (${r.tail})` : '') }));
+    sel.append(og);
+  }
+  sel.value = value;
+}
+function segment(id, key) {
+  const seg = $(id);
+  seg.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    for (const x of seg.querySelectorAll('button')) x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+    state[key] = b.dataset.v; renderViewer();
+  });
+}
+function figureFor(r, which, role) {
+  const src = which === 'history' ? r.img.history : (state.mode === 'gif' ? (r.img.gif || r.img.last) : r.img.last);
+  const cap = h('figcaption', {}, h('b', { text: `${role}: ${r.id}` }), ` · ${statusText(r)}`);
+  if (!src) return h('figure', {}, cap, h('p', { class: 'muted', text: 'no plot saved for this run' }));
+  return h('figure', {}, cap, h('img', { src, alt: `${role} ${r.id} ${which}`, loading: 'lazy' }));
+}
+function compareTable(b, o) {
+  const t = $('cmpTable'); t.innerHTML = '';
+  const d = (x, y, n) => (x == null || y == null || !isFinite(x) || !isFinite(y)) ? '–' : ((y - x >= 0 ? '+' : '−') + Math.abs(y - x).toFixed(n));
+  t.append(h('thead', {}, h('tr', {}, h('th', { text: '' }), h('th', { text: 'Baseline' }), h('th', { text: 'Option' }), h('th', { class: 'num', text: 'Δ' }))));
+  const rows = [
+    ['Run', b.id, o.id, ''],
+    ['Problem', b.label, o.label, ''],
+    ['State', statusText(b), statusText(o), ''],
+    ['PSQP G (KKT: ≤ 1e−4)', fe(b.G), fe(o.G), ''],
+    ['PSQP C (KKT: ≤ 1e−6)', fe(b.C), fe(o.C), ''],
+    ['Downforce −C_Lc', f(b.down, 4), f(o.down, 4), d(b.down, o.down, 4)],
+    ['Drag C_Dc', f(b.cd, 4), f(o.cd, 4), d(b.cd, o.cd, 4)],
+    ['Outlet C_pt loss', lossText(b), lossText(o), b.loss_def === o.loss_def ? d(b.loss, o.loss, 4) : 'definitions differ'],
+    ['Surface C_p,min', f(b.cp, 2), f(o.cp, 2), d(b.cp, o.cp, 2)],
+    ['Lowest point above ground (mm)', b.free_air ? 'free air' : f(b.clearance_mm, 1), o.free_air ? 'free air' : f(o.clearance_mm, 1),
+     b.free_air || o.free_air ? '–' : d(b.clearance_mm, o.clearance_mm, 1)],
+    ['Final round · iterates', `${b.round} · ${b.iterates}`, `${o.round} · ${o.iterates}`, ''],
+    ['State as of', b.as_of, o.as_of, ''],
+  ];
+  const tb = h('tbody');
+  for (const [k, x, y, z] of rows) {
+    const cls = k === 'State' ? [b.status === 'kkt' ? 'ok' : '', o.status === 'kkt' ? 'ok' : ''] : ['', ''];
+    tb.append(h('tr', {}, R('th', {}, k), R('td', { class: cls[0] }, x), R('td', { class: cls[1] }, y), h('td', { class: 'num', text: z })));
+  }
+  t.append(tb);
+}
+function overlay(b, o) {
+  const host = $('overlay'); host.innerHTML = '';
+  const W = 680, H = 280, m = 8;
+  const X0 = -0.04, X1 = 0.56, Y0 = -0.018, Y1 = Y0 + (X1 - X0) * (H - 2 * m) / (W - 2 * m);
+  const X = x => m + (x - X0) / (X1 - X0) * (W - 2 * m), Y = y => H - m - (y - Y0) / (Y1 - Y0) * (H - 2 * m);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Final sections of ${b.id} and ${o.id}, true scale` }, host);
+  for (let x = 0; x <= 0.5001; x += 0.05) el('line', { x1: X(x), x2: X(x), y1: Y(Y0), y2: Y(Y1), stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
+  for (let y = 0; y <= Y1; y += 0.05) el('line', { x1: X(X0), x2: X(X1), y1: Y(y), y2: Y(y), stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
+  if (!(b.free_air && o.free_air)) {
+    el('line', { x1: X(X0), x2: X(X1), y1: Y(0), y2: Y(0), stroke: 'var(--text-secondary)', 'stroke-width': 2 }, svg);
+    const t = el('text', { x: X(X1) - 4, y: Y(0) + 15, 'text-anchor': 'end', 'font-size': 12, fill: 'var(--text-secondary)' }, svg);
+    t.textContent = (b.free_air || o.free_air) ? 'ground (not in the free-air run)' : 'ground';
+  }
+  const same = JSON.stringify(b.box) === JSON.stringify(o.box);
+  boxRect(b.box, X, Y, svg, 'var(--base)');
+  if (!same) boxRect(o.box, X, Y, svg, 'var(--series-1)');
+  el('path', { d: sectionPath(b, X, Y), fill: 'var(--base-fill)', stroke: 'var(--base)', 'stroke-width': 1.5 }, svg);
+  el('path', { d: sectionPath(o, X, Y), fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 2 }, svg);
+  const t = el('text', { x: X(-0.035), y: Y(Y1) + 14, 'font-size': 12, fill: 'var(--text-secondary)' }, svg);
+  t.textContent = 'Final sections, true scale (grid 50 mm); dashed: regulation box' + (same ? '' : 'es');
+  $('ovLegend').innerHTML = '';
+  $('ovLegend').append(
+    h('span', {}, h('i', { class: 'sw', style: 'background:var(--base-fill);border:1.5px solid var(--base)' }), `Baseline ${b.num}`),
+    h('span', {}, h('i', { class: 'sw', style: 'border:2px solid var(--series-1)' }), `Option ${o.num}`));
+}
+function renderViewer() {
+  const b = byId[state.base], o = byId[state.opt];
+  compareTable(b, o); overlay(b, o);
+  const imgs = $('imgs'); imgs.className = 'imgs ' + state.layout; imgs.innerHTML = '';
+  imgs.append(figureFor(b, 'main', 'Baseline'), figureFor(o, 'main', 'Option'));
+  const hist = $('hist'); hist.className = 'imgs ' + state.layout; hist.hidden = !state.hist; hist.innerHTML = '';
+  if (state.hist) hist.append(figureFor(b, 'history', 'Baseline chain history'), figureFor(o, 'history', 'Option chain history'));
+}
+state.base = (pick('016') || DATA.runs[0]).id; state.opt = (pick('018') || DATA.runs[1]).id;
+fillSelect($('selBase'), state.base); fillSelect($('selOpt'), state.opt);
+$('selBase').addEventListener('change', e => { state.base = e.target.value; renderViewer(); });
+$('selOpt').addEventListener('change', e => { state.opt = e.target.value; renderViewer(); });
+$('chkHist').addEventListener('change', e => { state.hist = e.target.checked; renderViewer(); });
+segment('segMode', 'mode'); segment('segLayout', 'layout');
+renderViewer();
+
+/* ---------- sweep charts ---------- */
+function niceTicks(lo, hi, n) {
+  const step0 = (hi - lo) / n, p = Math.pow(10, Math.floor(Math.log10(step0))), r = step0 / p;
+  const step = (r < 1.5 ? 1 : r < 3 ? 2 : r < 7 ? 5 : 10) * p, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-12; v += step) out.push(+v.toPrecision(12));
+  return { ticks: out, step };
+}
+const FREE_X = 64;
+function xOf(spec, r) { return spec.x === 'floor' ? (r.free_air ? FREE_X : r.floor_mm) : r[spec.x]; }
+function yOf(spec, r) { return r[spec.y]; }
+const decimals = { cd: 3, loss: 4, down: 2, cp: 1, floor: 1 };
+
+function sweep(spec) {
+  const sec = h('section', { id: spec.id });
+  sec.append(R('h2', {}, `${spec.n}. ${spec.title}`), R('p', { class: 'lede' }, spec.lede));
+  const rs = spec.runs.map(pick).filter(Boolean);
+  const missing = spec.runs.filter(n => !pick(n));
+  sec.append(h('div', { class: 'legend' },
+    h('span', {}, h('i', { class: 'sw', style: 'background:var(--series-1);border-radius:50%' }), 'KKT met (PSQP exit 4)'),
+    h('span', {}, h('i', { class: 'sw', style: 'border:2px solid var(--series-1);border-radius:50%' }), 'not at KKT yet'),
+    h('span', { text: 'Inset: the final section at true scale in its regulation box (dashed), with the ground line' })));
+  const host = h('div', { class: 'chart' }); sec.append(host);
+  const W = 1000, H = 680, M = { l: 74, r: 26, t: 18, b: 58 };
+  const pw = W - M.l - M.r, ph = H - M.t - M.b;
+  const xs = rs.map(r => xOf(spec, r)), ys = rs.map(r => yOf(spec, r));
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const xspan = (x1 - x0) || Math.abs(x1) || 1, yspan = (y1 - y0) || Math.abs(y1) || 1;
+  if (spec.x === 'floor') { x0 = 0; x1 = 72; } else { x0 -= .3 * xspan; x1 += .3 * xspan; }
+  y0 -= .55 * yspan; y1 += .55 * yspan;
+  if (['cd', 'loss', 'down'].includes(spec.x) && x0 < 0) x0 = 0;
+  if (['cd', 'loss', 'down'].includes(spec.y) && y0 < 0) y0 = 0;
+  const X = v => M.l + (v - x0) / (x1 - x0) * pw, Y = v => M.t + ph - (v - y0) / (y1 - y0) * ph;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${spec.title}: ${spec.ylabel} against ${spec.xlabel}` }, host);
+  // grid and axes
+  const xt = spec.x === 'floor' ? { ticks: [0, 12.5, 25, 37.5, 50] } : niceTicks(x0, x1, 7);
+  const yt = niceTicks(y0, y1, 6);
+  for (const v of xt.ticks) {
+    el('line', { x1: X(v), x2: X(v), y1: M.t, y2: M.t + ph, stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
+    const t = el('text', { x: X(v), y: M.t + ph + 20, 'text-anchor': 'middle', 'font-size': 13, fill: 'var(--text-secondary)' }, svg);
+    t.textContent = spec.x === 'floor' ? String(v) : v.toFixed(Math.max(0, -Math.floor(Math.log10(xt.step || 1))));
+  }
+  if (spec.x === 'floor') {
+    const t = el('text', { x: X(FREE_X), y: M.t + ph + 20, 'text-anchor': 'middle', 'font-size': 13, fill: 'var(--text-secondary)' }, svg);
+    t.textContent = 'free air';
+    for (const dx of [-3, 3]) el('line', { x1: X(57) + dx - 4, x2: X(57) + dx + 4, y1: M.t + ph + 6, y2: M.t + ph - 6, stroke: 'var(--text-secondary)', 'stroke-width': 1.2 }, svg);
+  }
+  for (const v of yt.ticks) {
+    el('line', { x1: M.l, x2: M.l + pw, y1: Y(v), y2: Y(v), stroke: 'var(--grid)', 'stroke-width': 1 }, svg);
+    const t = el('text', { x: M.l - 8, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 13, fill: 'var(--text-secondary)' }, svg);
+    t.textContent = v.toFixed(Math.max(0, -Math.floor(Math.log10(yt.step))));
+  }
+  el('line', { x1: M.l, x2: M.l + pw, y1: M.t + ph, y2: M.t + ph, stroke: 'var(--text-secondary)', 'stroke-width': 1 }, svg);
+  el('line', { x1: M.l, x2: M.l, y1: M.t, y2: M.t + ph, stroke: 'var(--text-secondary)', 'stroke-width': 1 }, svg);
+  svgText(el('text', { x: M.l + pw / 2, y: H - 12, 'text-anchor': 'middle', 'font-size': 14, fill: 'var(--text-primary)' }, svg), spec.xlabel);
+  svgText(el('text', { x: 18, y: M.t + ph / 2, 'text-anchor': 'middle', 'font-size': 14, fill: 'var(--text-primary)', transform: `rotate(-90 18 ${M.t + ph / 2})` }, svg), spec.ylabel);
+  // the runs joined in order of x (free air apart)
+  const pts = rs.map(r => ({ r, x: X(xOf(spec, r)), y: Y(yOf(spec, r)) }));
+  const line = pts.filter(p => !(spec.x === 'floor' && p.r.free_air)).sort((a, b) => a.x - b.x);
+  if (line.length > 1) el('polyline', { points: line.map(p => `${p.x},${p.y}`).join(' '), fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 1.5, opacity: .45 }, svg);
+  // insets: placed greedily around each point, away from the other insets and points, inside the plot
+  const GW = 190, GH = 112, placed = [];
+  const cands = [];
+  for (const dx of [-270, -200, -135, 0, 135, 200, 270]) for (const dy of [-190, -130, -85, 0, 85, 130, 190])
+    if (Math.abs(dx) >= 130 || Math.abs(dy) >= 80) cands.push([dx, dy]);
+  const along = [];  // points along the joining line
+  for (let i = 1; i < line.length; i++) for (let u = 0; u <= 1; u += .05) along.push([line[i-1].x + u * (line[i].x - line[i-1].x), line[i-1].y + u * (line[i].y - line[i-1].y)]);
+  const overlap = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  for (const p of [...pts].sort((a, b) => a.y - b.y)) {
+    let best = null;
+    for (const [dx, dy] of cands) {
+      const g = { x: p.x + dx - GW / 2, y: p.y + dy - GH / 2, w: GW, h: GH };
+      let s = placed.reduce((acc, q) => acc + 40 * overlap(g, { x: q.x - 8, y: q.y - 8, w: q.w + 16, h: q.h + 16 }), 0);
+      for (const q of pts) s += 40 * overlap(g, { x: q.x - 14, y: q.y - 14, w: 28, h: 28 });
+      for (const [ax, ay] of along) if (ax > g.x - 4 && ax < g.x + g.w + 4 && ay > g.y - 4 && ay < g.y + g.h + 4) s += 150;
+      const out = Math.max(0, M.l - g.x) + Math.max(0, g.x + g.w - (M.l + pw)) + Math.max(0, M.t - g.y) + Math.max(0, g.y + g.h - (M.t + ph));
+      s += 4000 * out + 1.5 * Math.hypot(dx, dy);
+      if (!best || s < best.s) best = { s, g };
+    }
+    placed.push(best.g); p.g = best.g;
+  }
+  const PX0 = -0.035, PX1 = 0.545, PY0 = -0.012, PY1 = 0.200;
+  for (const p of pts) {
+    const r = p.r, g = p.g, kkt = r.status === 'kkt';
+    // leader from the point to the inset's nearest edge
+    const cx = Math.max(g.x, Math.min(p.x, g.x + g.w)), cy = Math.max(g.y, Math.min(p.y, g.y + g.h));
+    el('line', { x1: p.x, y1: p.y, x2: cx, y2: cy, stroke: 'var(--text-muted)', 'stroke-width': 1 }, svg);
+    const grp = el('g', { tabindex: 0, style: 'cursor:default' }, svg);
+    el('rect', { x: g.x, y: g.y, width: g.w, height: g.h, rx: 6, fill: 'var(--surface-1)', stroke: kkt ? 'var(--series-1)' : 'var(--border)',
+                 'stroke-width': kkt ? 1.4 : 1, 'stroke-dasharray': kkt ? 'none' : '4 3' }, grp);
+    let tt = svgText(el('text', { x: g.x + 8, y: g.y + 16, 'font-size': 12.5, 'font-weight': 650, fill: 'var(--text-primary)' }, grp), `${r.num} · ${r.label}`);
+    tt = el('text', { x: g.x + 8, y: g.y + 30, 'font-size': 11.5, fill: kkt ? 'var(--series-1)' : 'var(--text-secondary)', 'font-weight': kkt ? 600 : 400 }, grp);
+    tt.textContent = kkt ? `✓ KKT · G ${fe(r.G)} · C ${fe(r.C)}` : (r.status === 'running' ? `not KKT · running, G ${fe(r.G)}` : r.status === 'waiting' ? 'not KKT · waiting (11-22 state)' : 'not KKT yet');
+    // the section's window, x -0.035..0.545 m and y -0.012..0.200 m, at one scale in every inset (true shape)
+    const iw = g.w - 12, ih = g.h - 42, s = Math.min(iw / (PX1 - PX0), ih / (PY1 - PY0));
+    const ox = g.x + 6 + (iw - (PX1 - PX0) * s) / 2, oy = g.y + 37 + (ih + (PY1 - PY0) * s) / 2;
+    const IX = x => ox + (x - PX0) * s, IY = y => oy - (y - PY0) * s;
+    const clip = el('clipPath', { id: `c${spec.id}${r.num}` }, grp);
+    el('rect', { x: g.x + 3, y: g.y + 35, width: g.w - 6, height: g.h - 38 }, clip);
+    const ig = el('g', { 'clip-path': `url(#c${spec.id}${r.num})` }, grp);
+    if (!r.free_air) el('line', { x1: IX(PX0), x2: IX(PX1), y1: IY(0), y2: IY(0), stroke: 'var(--text-secondary)', 'stroke-width': 1.5 }, ig);
+    boxRect(r.box, IX, IY, ig, 'var(--text-muted)');
+    el('path', { d: sectionPath(r, IX, IY), fill: kkt ? 'var(--series-1-fill)' : 'var(--base-fill)', stroke: kkt ? 'var(--series-1)' : 'var(--base)', 'stroke-width': 1.2 }, ig);
+    hover(grp, r);
+  }
+  for (const p of pts) {
+    const kkt = p.r.status === 'kkt';
+    const c = el('circle', { cx: p.x, cy: p.y, r: 7, fill: kkt ? 'var(--series-1)' : 'var(--surface-1)', stroke: kkt ? 'var(--surface-1)' : 'var(--series-1)', 'stroke-width': kkt ? 2 : 2.2 }, svg);
+    if (kkt) el('circle', { cx: p.x, cy: p.y, r: 8.5, fill: 'none', stroke: 'var(--series-1)', 'stroke-width': 1 }, svg);
+    const hit = el('circle', { cx: p.x, cy: p.y, r: 16, fill: 'transparent' }, svg);
+    hover(hit, p.r);
+  }
+  // table view
+  const wrap = h('div', { class: 'tablewrap sub' }), tb = h('table');
+  tb.append(h('thead', {}, h('tr', {}, ...['Run', 'Problem', 'State', 'G', 'C', '−C_Lc', 'C_Dc', 'C_pt loss', 'C_p,min', 'Box floor (mm)', 'Lowest point (mm)', 'As of']
+    .map((k, i) => R('th', { class: i >= 3 && i <= 10 ? 'num' : '' }, k)))));
+  const body = h('tbody');
+  for (const r of rs) body.append(h('tr', {}, h('td', { text: r.id }), R('td', {}, r.label),
+    h('td', { class: r.status === 'kkt' ? 'ok' : '', text: statusText(r) }), h('td', { class: 'num', text: fe(r.G) }), h('td', { class: 'num', text: fe(r.C) }),
+    h('td', { class: 'num', text: f(r.down, 4) }), h('td', { class: 'num', text: f(r.cd, 4) }), h('td', { class: 'num', text: lossText(r) }),
+    h('td', { class: 'num', text: f(r.cp, 2) }), h('td', { class: 'num', text: r.free_air ? 'free air' : f(r.floor_mm, 1) }),
+    h('td', { class: 'num', text: r.free_air ? '–' : f(r.clearance_mm, 1) }), h('td', { text: r.as_of + (r.note ? ' · ' + r.note : '') })));
+  tb.append(body); wrap.append(tb); sec.append(wrap);
+  if (missing.length) sec.append(h('p', { class: 'foot', text: `No chain summary for run ${missing.join(', ')}.` }));
+  return sec;
+}
+for (const spec of DATA.charts) $('charts').append(sweep(spec));
+</script>
+</body>
+</html>

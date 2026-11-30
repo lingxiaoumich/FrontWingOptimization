@@ -12,7 +12,8 @@
                     iterate's evaluation + 1), so the surface sensitivity is that gradient taken back through the
                     FFD's normal moves (pyGeo, as the driver sets it up; see surface_sensitivity): the true
                     sensitivity as the FFD sees it, not ADflow's own dI/dXs. x shape variables are left out of it
-  (d) bottom right  downforce -C_L c against drag C_D c, by mesh (0 = first grid, then each remesh); a drag or downforce
+  (d) bottom right  downforce -C_L c against drag C_D c, by round (its folder name: r00 the first grid, then each
+                    remesh or same-grid continuation; a round with no accepted PSQP step has no curve); a drag or downforce
                     limit dashed; a star at the best feasible iterate so far (most downforce, or least loss in a
                     --max-clc run), since PSQP's last iterate can sit outside a limit
   (e) right         every constraint of the campaign's driver (run_slip_optimization.py), imposed or not, as a
@@ -31,8 +32,10 @@
                     'max ->' for downforce, '<- min' for the outlet loss of a --max-clc run (downforce a floor there).
                     The surface C_p min of a run without a C_p limit is the lowest wall-cell C_p of the flow file
                     (within 0.02 of ADflow's KS cpmin, which is what a --cp-min run constrains and shows).
-Curves are blue, one shade per round of the chain, darker each round (r00 lightest; the shades are fixed by the
-round's place in the chain, the 6th and later share the darkest). Axis ranges, colour scales, grids and labels
+Curves are blue, one shade per round of the chain that has iterates, darker each round (the first lightest; the
+shades are fixed by that place for up to 6 such rounds; a longer chain spreads the same ramp over its rounds).
+--max-frames N thins a long chain to about N frames (every round's first and last iterate kept, the rest evenly
+spaced; panel (d) still shows every iterate); the default 0 draws every iterate. Axis ranges, colour scales, grids and labels
 are the same for every run, so frames of different runs can be flipped between. The field panels reach just below
 y = 0: grey ground in a ground run, flow in a free-air run. Numbers have 2 decimals (C_D c 3, the outlet C_pt loss
 4), more when an infeasible value would otherwise print as its limit. The loss is absolute, a fraction of the
@@ -40,7 +43,8 @@ free-stream dynamic pressure, as --loss-cap takes it.
 The control points are the round's lattice (source/ffd.xyz), turned about the incidence pivot by the iterate's
 incidence change and moved by its shape variables, as pyGeo does (checked to 1e-16 m against pyGeo, free
 incidence included).
-The iterates are those of <out>/chain_summary.json (plot_run_chain.py); each needs its flow file (a frame
+The iterates and rounds are those of <out>/chain_summary.json (plot_run_chain.py, which leaves out a round stopped
+before its first iterate); each iterate needs its flow file (a frame
 without one says so). Writes <out>/plots/chain_iterates.gif and chain_iterates_last.png (the last frame, sharper);
 with --png, only the one frame --frame (default the last) to that file, for trying out the layout.
 Run with the MACH-Aero env:
@@ -75,6 +79,7 @@ p.add_argument('--out', type=Path, required=True)
 p.add_argument('--ms', type=int, default=250, help='ms per frame; the last one stays 3 s')
 p.add_argument('--jobs', type=int, default=8, help='frames drawn at once (keep cores free for a running solver)')
 p.add_argument('--png', type=Path, help='draw only the frame --frame to this file (no GIF)')
+p.add_argument('--max-frames', type=int, default=0, help='thin to about this many frames (0: every iterate)')
 p.add_argument('--frame', type=int, default=-1, help='with --png: the iterate, counted from 0 (negative from the end)')
 p.add_argument('--sens-fit', choices=['spread', 'projection'], default='spread',
                help='how the surface sensitivity comes from the design-variable gradient (see surface_sensitivity)')
@@ -173,7 +178,8 @@ def surface_sensitivity(xy, jac, grad, groups):
     A = np.sqrt(w)[:, None]*Jn
     return np.linalg.lstsq(A.T, g, rcond=None)[0]/np.sqrt(w)
 
-its = json.loads((out/'chain_summary.json').read_text())['iterates']
+summ = json.loads((out/'chain_summary.json').read_text()); its = summ['iterates']
+if all('dir' in r for r in summ['runs']): runs = [Path(r['dir']) for r in summ['runs']]  # the rounds the summary kept
 lattices, jacobians, gradients = {}, {}, {}
 for q in its:
     k = q['run']
@@ -193,6 +199,15 @@ for q in its:
     grad = gradients[k].get(q['evaluation']+1)  # written just after the iterate is saved, when the count is one on
     q['sens'] = None if grad is None or grad['failed'] else surface_sensitivity(q['xy'], jacobians[k](design), grad['objective'], groups)
 N = len(its)
+# Shade by place among the rounds with iterates (a round without an accepted step draws nothing)
+ROUNDS = sorted({q['run'] for q in its})
+PLACE = {k: i for i, k in enumerate(ROUNDS)}
+name = lambda k: runs[k].name
+def frames_kept(N, cap):
+    """Every iterate, or about cap of them: each round's first and last, the rest evenly spaced."""
+    if not cap or N <= cap: return list(range(N))
+    ends = {n for k in ROUNDS for n in (min(i for i, q in enumerate(its) if q['run'] == k), max(i for i, q in enumerate(its) if q['run'] == k))}
+    return sorted(ends | {int(round(v)) for v in np.linspace(0, N-1, max(cap-len(ends), 2))})
 sens = np.abs(np.concatenate([q['sens'] for q in its if q['sens'] is not None] or [np.ones(1)]))
 SENS_0, SENS_REF = np.median(sens), np.percentile(sens, 99)  # the chain's comb scale: asinh knee, full tooth
 t = np.array([q['t_min'] for q in its])
@@ -202,7 +217,8 @@ plt.rcParams.update({'font.size': 10, 'axes.spines.top': False, 'axes.spines.rig
                      'figure.facecolor': 'white', 'savefig.facecolor': 'white', 'font.family': 'DejaVu Sans'})
 ink, muted, grid_c, ground_c = '#2b2b2b', '#6b6b6b', '#e4e4e4', '#d4d4d4'
 SHADES = ['#93bff2', '#4387dd', '#1f62bd', '#154a8f', '#0d3366', '#081f45']  # round 1, 2, ... of a chain
-shade = lambda k: SHADES[min(k, len(SHADES)-1)]
+SHADE_RAMP = LinearSegmentedColormap.from_list('rounds', SHADES)
+shade = (lambda k: SHADES[PLACE[k]]) if len(ROUNDS) <= len(SHADES) else (lambda k: SHADE_RAMP(PLACE[k]/(len(ROUNDS)-1)))
 FFD_C = '#2a78d6'
 MAIZE, MAIZE_EDGE = '#ffcb05', '#8a6a00'
 COMB_M, COMB_TOOTH_M = .035, .008  # tooth length at the chain's 99th-percentile |sensitivity|; arc between teeth
@@ -430,6 +446,27 @@ def constraint_panel(ax, rows):
             f"No limit: value over a full bar of $-C_Lc$ {S['down']}, $C_Dc$ {S['drag']}, $C_{{pt}}$ loss {S['loss']}, "
             f"$C_p$ {S['cp']:.0f}, area {S['area']:.0f} cm².", fontsize=7.5, color=muted, va='top', linespacing=1.4)
 
+def kkt_text(n):
+    """PSQP's KKT test at iterate n: its stationarity G (largest Lagrangian gradient component) and feasibility C
+    (largest constraint violation) against TOLG and TOLC (plot_run_chain.py reads them off PSQP.out), and, at a
+    round's last iterate, how PSQP left it: exit 4 is the KKT test passed."""
+    q = its[n]; r = summ['runs'][q['run']]
+    tolg, tolc = r.get('tolg') or 1e-4, r.get('tolc') or 1e-6
+    G, C = q.get('psqp_G'), q.get('psqp_C')
+    mark = lambda v, tol: '' if v is None else f" {'≤' if v <= tol else '>'} {tol:.0e} {'✓' if v <= tol else '✗'}"
+    if 'psqp_C' not in q: line = 'KKT test (PSQP): not in this chain summary'
+    else: line = (f"KKT test (PSQP):   G {'–' if G is None else f'{G:.0e}'}{mark(G, tolg)}     "
+                  f"C {'–' if C is None else f'{C:.0e}'}{mark(C, tolc)}")
+    last = n == N-1 or its[n+1]['run'] != q['run']
+    end = r.get('psqp_exit')
+    if G is None: status = 'G not yet computed: the round\'s start, before its first QP'
+    elif not last: status = 'KKT met when G ≤ TOLG and C ≤ TOLC (PSQP exit 4)'
+    elif end == 4: status = 'KKT MET: PSQP exit 4'
+    elif end is not None: status = f'PSQP exit {end}: stopped, KKT not met'
+    elif n == N-1: status = 'PSQP has not exited: round running, or stopped'
+    else: status = 'round stopped by the chain before a PSQP exit (remeshed)'
+    return line, status, end == 4 and last
+
 def frame(n, dpi=90, path=None):
     q = its[n]
     flow = q['dir']/'flow_000_vol.cgns'
@@ -459,7 +496,7 @@ def frame(n, dpi=90, path=None):
         s = g == k; done = s & (np.arange(N) <= n)
         if not s.any(): continue
         ax.plot(cd[s], down[s], c=shade(k), lw=1.2, alpha=.3)
-        ax.plot(cd[done], down[done], c=shade(k), lw=1.8, marker='o', ms=2.5, label=f'mesh {k}')
+        ax.plot(cd[done], down[done], c=shade(k), lw=1.8, marker='o', ms=2.5, label=name(k))
     ok = [i for i in range(n+1) if its[i]['feasible']]
     if ok:  # the best feasible iterate so far
         by_loss = clc_max is not None and not suction and all(its[i]['loss'] is not None for i in ok)
@@ -476,13 +513,18 @@ def frame(n, dpi=90, path=None):
         ax.text(.27*POLAR['xlim'][1], -clc_max, f'downforce limit {-clc_max:.2f}', ha='center', va='bottom', fontsize=8.5, color=ink)
     ax.set(**POLAR, xlabel='Drag $C_Dc$', ylabel='Downforce $-C_Lc$')
     ax.grid(c=grid_c, lw=.6); ax.set_axisbelow(True)
-    ax.legend(loc='upper right', fontsize=8.5, frameon=False, borderaxespad=.3)
+    ax.legend(loc='upper right', fontsize=8.5, frameon=False, borderaxespad=.3, ncol=2 if len(ROUNDS) > 5 else 1,
+              columnspacing=1.)
     ax.set_title('(d) Downforce vs. drag', loc='left', fontsize=10.5)
 
     constraint_panel(fig.add_axes(rect(XE, ROWS[1], WE, HE)), constraints(q, zones, n))
 
-    fig.suptitle(f"{out.parent.name}{' (free air)' if free_air else ''}  ·  mesh {q['run']}  ·  iteration {n} of {N-1}  ·  {t[n]:.0f} min",
+    fig.suptitle(f"{out.parent.name}{' (free air)' if free_air else ''}  ·  round {name(q['run'])}  ·  iteration {n} of {N-1}  ·  {t[n]:.0f} min",
                  fontsize=12, y=.985)
+    line, status, met = kkt_text(n)
+    fig.text(XE/W, .986, f'{line}\n{status}', ha='left', va='top', fontsize=9.5, color=STATE['active'][0] if met else ink,
+             linespacing=1.55, bbox=dict(boxstyle='round,pad=.4', fc='#eef3fa' if met else 'white',
+                                         ec=STATE['active'][0] if met else grid_c, lw=1.3 if met else .8))
     path = path or Path(tmp)/f'{n:04d}.png'; fig.savefig(path, dpi=dpi); plt.close(fig)
     return path
 
@@ -491,8 +533,12 @@ if __name__ == '__main__':
         print(frame(a.frame % N, dpi=150, path=a.png)); raise SystemExit
     (out/'plots').mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, Pool(a.jobs) as pool:
-        frames = [Image.open(f).convert('RGB') for f in pool.map(frame, range(N))]
-        frame(N-1, dpi=150, path=out/'plots/chain_iterates_last.png')
-    frames[0].save(out/'plots/chain_iterates.gif', save_all=True, append_images=frames[1:],
-                   duration=[a.ms]*(N-1)+[3000], loop=0, optimize=True)
-    print(out/'plots/chain_iterates.gif', N, 'frames', frames[0].size)
+        frames = [Image.open(f).convert('RGB') for f in pool.map(frame, frames_kept(N, a.max_frames))]
+        # written beside the target and renamed, so two writers (a run's live plots and its queue) never leave a torn file
+        last = out/f'plots/.chain_iterates_last.{os.getpid()}.png'; frame(N-1, dpi=150, path=last)
+        os.replace(last, out/'plots/chain_iterates_last.png')
+    gif = out/f'plots/.chain_iterates.{os.getpid()}.gif'
+    frames[0].save(gif, save_all=True, append_images=frames[1:], format='GIF',
+                   duration=[a.ms]*(len(frames)-1)+[3000], loop=0, optimize=True)
+    os.replace(gif, out/'plots/chain_iterates.gif')
+    print(out/'plots/chain_iterates.gif', len(frames), 'frames of', N, 'iterates', frames[0].size)

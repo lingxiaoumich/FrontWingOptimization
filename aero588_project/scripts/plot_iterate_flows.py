@@ -33,6 +33,11 @@ from PIL import Image
 
 from flow_fields import add_cpt, read_zones, tri
 
+def present(p):
+    """p.exists(), but False for an entry the file system cannot read (e.g. torn by the crash of 11-29 12:25)."""
+    try: return p.exists()
+    except OSError: return False
+
 p = argparse.ArgumentParser()
 p.add_argument('sources', type=Path, nargs='+')
 p.add_argument('--out', type=Path, required=True)
@@ -67,7 +72,7 @@ def slices(path):
 def iterate_dirs(src):
     """Iterates with a flow file (design.json is written last; pruned iterates have no flow)."""
     return [d for d in sorted((src/'iterates').glob('eval_*'))
-            if (d/'design.json').exists() and (d/'flow_000_vol.cgns').exists()]
+            if present(d/'design.json') and present(d/'flow_000_vol.cgns')]
 
 seq = []
 for src in a.sources:
