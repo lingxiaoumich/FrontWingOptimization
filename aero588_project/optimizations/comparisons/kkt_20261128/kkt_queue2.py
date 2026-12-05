@@ -53,6 +53,10 @@ CAP_FRACTION = {'run_019_area050CptLoss075': .75, 'run_020_area050CptLoss050': .
                 'run_030_area050CptLoss015': .15}
 CAP_DECISION = HERE/'cap_decision.json'  # {"reference_loss": ..., "note": ...}: cap = fraction x reference_loss
 SET = {r: ['--xmax', '0.2'] for r in ['run_025_area050CpMin8', 'run_026_area050CpMin6', 'run_027_area050CpMin4']}
+# flags (with their value) a run's rounds go without: 031 r03's first solve (12-03) stalled in NK at 1.5e-7 of the residual
+# for 2 h, as 036 r07 and 038 r03 did with --nk-switch-tol 1e-6 (kkt_20261125: their rounds without it solved)
+# 035 r03, r03b, r03c (12-04) stalled the same way (1.1e-7, step 0.00), each for the 2 h of the hang rule
+DROP = {'run_031_area050MinLossClc18CapStart': ['--nk-switch-tol'], 'run_035_area050FreeAir': ['--nk-switch-tol']}
 NEAR_G, NEAR_C, SAME_GRID = 1e-3, 1e-5, 2
 MAX_ROUNDS = 14
 lock = threading.Lock()
@@ -97,6 +101,8 @@ def template_of(name, rnd):
         flag, value = sets[k:k+2]
         if flag in w: w[w.index(flag)+1] = value
         else: w += [flag, value]
+    for flag in DROP.get(name, []):
+        if flag in w: del w[w.index(flag):w.index(flag)+2]
     return ' '.join(w)
 
 def launch(root, cores, note):
@@ -173,7 +179,8 @@ def drive(name, cores):
                                  *map(str, [r for r in KQ.chain_rounds(link) if r != root] + [root])],
                                 stdout=(link/'summary/live_plots.log').open('a'), stderr=FQ.subprocess.STDOUT, start_new_session=True)
         why, go_on = RC.watch(root, KQ.WATCH)
-        st, r, end = KQ.kkt_state(root), KQ.last_record(root), psqp_end(root)
+        # a round stopped before its first evaluation (031 r03, 12-03: 2 h in a stalled first solve) has no history yet
+        st, r, end = KQ.kkt_state(root), KQ.last_record(root) if (root/'history.jsonl').exists() else None, psqp_end(root)
         its = saved(root)
         summary = (f"{len(its)} iterates; last: C_L c {.5*r['cl']:.4f}, C_D c {.5*r['cd']:.4f}, loss {r['cpt_loss_outlet']:.6f}, "
                    f"Cp_min {r.get('cp_min_ks') or float('nan'):.3f}, feasible {r['feasible']}"

@@ -46,9 +46,11 @@ def round_dir(link, r):
     return link/r['run']
 
 def summary_dir(run):
-    for d in ('summary_20261130', 'summary'):
-        if present(run/d/'chain_summary.json') and present(run/d/'plots/chain_iterates_last.png'): return run/d
-    return None
+    """The run's newest readable summary: summary/, or a dated summary_YYYYMMDD/ drawn when summary/ was unusable
+    (run_024's summary/chain_summary.json was torn by the crash of 11-29)."""
+    ok = [d for d in [run/'summary', *sorted(run.glob('summary_2*'))]
+          if present(d/'chain_summary.json') and present(d/'plots/chain_iterates_last.png')]
+    return max(ok, key=lambda d: (d/'chain_summary.json').stat().st_mtime, default=None)
 
 def settings_of(rdir):
     """The round's settings.json, else the nearest earlier round's (a same-grid round may not write one)."""
@@ -146,7 +148,9 @@ CHARTS = [
     dict(id='floor', n=4, title='Floor sweep', runs=['016', '022', '023', '024', '035'], x='floor', y='down',
          xlabel='Lowest allowed height of the section, box floor (mm)', ylabel='Downforce −C_Lc',
          lede='Maximum downforce with the regulation box\'s floor lowered from 50 mm (run_016) toward the ground, and in free air '
-              '(run_035, no ground).'),
+              '(run_035, no ground). Since 11-30, run_023 and run_024 have used light-smoothing grids (pyHyp volSmoothIter 5), '
+              'because the trailing edge they turn up against the box\'s back face inverts the standard grid. For the same '
+              'shape these read about 0.009 lower in C_Lc (0.4 %) than the standard grid.'),
     dict(id='cp', n=5, title='Minimum C_p sweep', runs=['016', '025', '026', '027'], x='cp', y='down',
          xlabel='Surface C_p,min of the final design', ylabel='Downforce −C_Lc',
          lede='Maximum downforce with a floor on the surface pressure coefficient (the suction peak). C_p,min is ADflow\'s KS '

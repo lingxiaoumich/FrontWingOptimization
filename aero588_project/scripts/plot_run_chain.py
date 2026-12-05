@@ -152,8 +152,11 @@ for i, r in enumerate(runs[1:], 1):
     if NCOL == 1: ax.text(r['H'][0]['t_min'], .02, f' run {i+1}', transform=ax.get_xaxis_transform(), fontsize=7.5, color=muted)
 for i, r in enumerate(runs[1:], 1):
     if r['grid'] == runs[i-1]['grid'] or NCOL > 1: continue  # a long chain has no room for these labels
-    # the same design, re-solved on the fresh grid
-    prev = next(h for h in runs[i-1]['H'] if h['evaluation'] == runs[i-1]['its'][-1]); new = r['H'][0]
+    # the same design, re-solved on the fresh grid: the newest iterate of the last earlier round that has one (a round
+    # cut off at NIT 0, e.g. run_032 r02b by the crash of 12-01, has none; the remesh was made from the round before it)
+    before = [q for q in runs[:i] if q['its']]
+    if not before: continue
+    prev = next(h for h in before[-1]['H'] if h['evaluation'] == before[-1]['its'][-1]); new = r['H'][0]
     f = fmt
     ax.annotate(f"remesh: {one(prev):{f}} → {one(new):{f}}\n({one(new)/one(prev)-1:+.1%}), same design", (new['t_min'], one(new)),
                 xytext=(8, -26) if new['t_min'] < .6*E[-1]['t_min'] else (-14, 30), ha='left' if new['t_min'] < .6*E[-1]['t_min'] else 'right',
