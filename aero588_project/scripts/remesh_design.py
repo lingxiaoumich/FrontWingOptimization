@@ -77,17 +77,34 @@ L = L0.copy()
 L[..., :2] = (L0[..., :2]-pivot[:2])@R.T+pivot[:2]
 for name, ax in [('shape_x', 0), ('shape_y', 1), ('shape', 1)]:
     if name in design: L[..., ax] += np.reshape(design[name], dims[:2])[:, :, None]
-with (out/'ffd.xyz').open('w') as f:
-    f.write(f'1\n{dims[0]} {dims[1]} {dims[2]}\n')
-    for axis in range(3): np.savetxt(f, L[..., axis].ravel(order='F'), fmt='%.16e')
+def write_lattice(L):
+    with (out/'ffd.xyz').open('w') as f:
+        f.write(f'1\n{dims[0]} {dims[1]} {dims[2]}\n')
+        for axis in range(3): np.savetxt(f, L[..., axis].ravel(order='F'), fmt='%.16e')
 # The next run rebuilds the surface from this lattice; a strongly deformed lattice can lose
 # vertices (they no longer project inside it), which gives a self-crossing start shape.
 from pygeo import DVGeometry
-check = DVGeometry(str(out/'ffd.xyz')); check.addPointSet(pts, 'p')
-embed_err = float(np.abs(check.update('p')-pts).max())
+def embedding_error():
+    check = DVGeometry(str(out/'ffd.xyz')); check.addPointSet(pts, 'p')
+    return float(np.abs(check.update('p')-pts).max())
+write_lattice(L)
+lattice, deformed_err = 'deformed', embedding_error()
+embed_err = deformed_err
+if embed_err > 1e-9:
+    # Moves compound over the remeshes, and the stations behind the trailing edge, which barely move the surface,
+    # can drift until a station folds (run_023 r06 eval_429, 12-01: station 18 inverted, station 19 at +-2.5 m).
+    # The constraints act on the surface, not the lattice, and any unfolded lattice enclosing the surface gives the
+    # design at zero moves: fall back to a fresh box like the first run's (same stations, 10 mm beyond the section in
+    # x, 20 mm above and below it in y).
+    L = L.copy()
+    L[..., 0] = np.linspace(pts[:, 0].min()-.01, pts[:, 0].max()+.01, dims[0])[:, None, None]
+    L[:, 0, :, 1], L[:, 1, :, 1] = pts[:, 1].min()-.02, pts[:, 1].max()+.02
+    write_lattice(L)
+    lattice, embed_err = 'refitted box (the deformed one did not embed the surface)', embedding_error()
 if embed_err > 1e-9:
     shutil.rmtree(scratch)
-    raise SystemExit(f'the design surface does not re-embed in the deformed lattice ({embed_err:.1e} m)')
+    raise SystemExit(f'the design surface does not re-embed in the deformed lattice ({deformed_err:.1e} m) '
+                     f'nor in a refitted box ({embed_err:.1e} m)')
 
 xy = pts[:, :2]
 np.savetxt(out/'airfoil_coordinates.csv', xy, delimiter=',', header='x_m,y_m', comments='')
@@ -182,7 +199,7 @@ for b in grid.blocks:
                    'nonpositive_cell_volumes': int((vol*sgn <= 0).sum()),
                    'min_cell_volume_over_median': float(np.abs(vol).min()/np.median(np.abs(vol)))})
 info = {'design': os.path.abspath(own.design), 'previous_baseline': os.path.abspath(own.baseline) if own.baseline else None,
-        'pivot_m': [float(pivot[0]), float(pivot[1])], 'lattice_reembedding_error_m': embed_err,
+        'pivot_m': [float(pivot[0]), float(pivot[1])], 'lattice_reembedding_error_m': embed_err, 'lattice': lattice,
         'pyhyp': {k: v for k, v in hyp_options.items() if k != 'BC'}, 'mesh': mesh, 'near_grid_shortest_line_scale': squashed,
         'background': 'free air: the original case\'s lines above y = 0, 2.5 mm cells from -0.15 m, growing 8 % a cell to '
         'a far field at y = -10 chords (no ground)' if mesh['free_air'] else

@@ -53,7 +53,14 @@ S = Path(__file__).resolve().parent
 # pyHyp settings, tried in this order. Volume smoothing can leave cells with a negative
 # corner at a leaning trailing-edge base; the solver accepts them, but a clean grid is preferred.
 HYP = ['{"cMax":1.0,"volSmoothIter":30}', '{"cMax":1.0,"volSmoothIter":0}', '{"cMax":1.0,"volSmoothIter":30,"epsI":4.0}',
-       '{"cMax":1.0,"volSmoothIter":30,"marchDist":0.03}']  # last: a deeper near grid, which removes orphan cells for some shapes
+       '{"cMax":1.0,"volSmoothIter":30,"marchDist":0.03}',  # a deeper near grid, which removes orphan cells for some shapes
+       # Light smoothing, for a base that leans so far that smoothing (30) inverts its corner cells and none (0) lets lines
+       # cross off the lower surface (run_024 r05t eval_439, 11-30: these two were the only settings without inverted cells)
+       '{"cMax":1.0,"volSmoothIter":5,"epsI":4.0}', '{"cMax":1.0,"volSmoothIter":5}',
+       # ... and deeper, for a trailing edge turned up against the box's back face: the near grid fans out at its top
+       # corner, and with 25 mm the fringe cells there find no donor (run_023 r07b eval_081, 12-01: 4 orphans with every
+       # setting above; a smaller nearWallDist did not help)
+       '{"cMax":1.0,"volSmoothIter":5,"marchDist":0.03}']
 C0 = .5  # reference chord: C_L c = C0 * cl
 LOSS_PER_CLC = .1  # merit of a run that minimizes the outlet loss under --max-clc: loss + this x its C_L c shortfall
 CP_PER_CLC = 10.   # merit of a run that minimizes the suction peak (--min-suction): -Cp_min + this x its C_L c shortfall
